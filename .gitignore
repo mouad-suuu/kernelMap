@@ -1,0 +1,28 @@
+# Local dependencies & virtualenvs
+.venv/
+node_modules/
+
+# Cloned target repositories (e.g., Linux kernel)
+repos/
+
+# Generated SQLite databases and scratch data
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Build & Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+frontend/dist/
+build/
+*.egg-info/
+*.tsbuildinfo
+
+# Environment & local junk
+.env
+.env.*
+.DS_Store
+*.log

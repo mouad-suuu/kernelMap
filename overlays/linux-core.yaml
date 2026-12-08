@@ -1,0 +1,650 @@
+# Semantic overlays for Linux core subsystems (MM & VFS).
+# Keyed by stable struct & field names so re-indexing preserves manual knowledge.
+
+edges:
+  - from_struct: mm_struct
+    from_field: mmlist
+    to_struct: mm_struct
+    kind: list_head
+    label: "all active mm_structs (mmlist -> mmlist)"
+    confidence: verified
+
+  - from_struct: dentry
+    from_field: d_subdirs
+    to_struct: dentry
+    kind: list_head
+    label: "child dentries (container_of d_child)"
+    confidence: verified
+
+  - from_struct: dentry
+    from_field: d_child
+    to_struct: dentry
+    kind: list_head
+    label: "sibling entry in parent d_subdirs"
+    confidence: verified
+
+  - from_struct: inode
+    from_field: i_sb_list
+    to_struct: inode
+    kind: list_head
+    label: "superblock inode list (s_inodes)"
+    confidence: verified
+
+  - from_struct: inode
+    from_field: i_dentry
+    to_struct: dentry
+    kind: list_head
+    label: "aliases pointing to this inode (d_alias)"
+    confidence: verified
+
+  - from_struct: super_block
+    from_field: s_inodes
+    to_struct: inode
+    kind: list_head
+    label: "all inodes on this super_block (i_sb_list)"
+    confidence: verified
+
+  - from_struct: super_block
+    from_field: s_mounts
+    to_struct: mount
+    kind: list_head
+    label: "mounts referencing this super_block (mnt_instance)"
+    confidence: verified
+
+  - from_struct: mount
+    from_field: mnt_child
+    to_struct: mount
+    kind: list_head
+    label: "child mounts in parent mnt_mounts"
+    confidence: verified
+
+  - from_struct: mount
+    from_field: mnt_mounts
+    to_struct: mount
+    kind: list_head
+    label: "list head of child mounts"
+    confidence: verified
+
+notes:
+  task_struct: "Kernel Process/Thread Control Block (PCB/TCB): represents every schedulable task/thread, linking memory (mm), open files (files), filesystem root/cwd (fs), credentials (cred), signals, and namespaces (nsproxy)."
+  thread_struct: "Architecture-specific saved CPU execution state for a thread (x86 segment registers, TLS, debug registers, FPU state) switched during context_switch()."
+  thread_info: "Low-level per-thread kernel metadata (flags like TIF_NEED_RESCHED, syscall work, preemption state) embedded at the top of task_struct."
+  signal_struct: "Thread-group shared process descriptor holding shared signal dispositions, job control, process limits (rlim), and tty/session pointers."
+  files_struct: "Per-process open file descriptor table wrapper holding the current fdtable pointer (fdt), close-on-exec bitmaps, and next_fd cursor."
+  fdtable: "RCU-protected array mapping integer file descriptors (fd[]) to open struct file pointers along with open_fds and close_on_exec bitsets."
+  fs_struct: "Per-process filesystem working context holding current working directory (pwd) and root directory (root) as struct path pairs."
+  nsproxy: "Container of pointers to a task's active namespaces (mnt_ns, pid_ns_for_children, uts_ns, ipc_ns, net_ns, cgroup_ns, time_ns)."
+  mnt_namespace: "Mount namespace defining an isolated filesystem mount tree (root struct mount) seen by tasks sharing this namespace."
+  pid_namespace: "PID namespace giving tasks an independent hierarchical process ID numbering tree and child reaper."
+  user_namespace: "User namespace mapping UIDs/GIDs and isolating POSIX capabilities for unprivileged containers."
+  cred: "Immutable copy-on-write security context of a task (UID, GID, capabilities, LSM security blob)."
+  mm_struct: "Per-process virtual address space descriptor; owns page tables (pgd), VMAs (mm_mt maple tree), and reference counts (mm_users / mm_count)."
+  vm_area_struct: "Contiguous region of virtual memory within an mm_struct, describing permissions, backing file (vm_file), and page fault handlers (vm_ops)."
+  folio: "Modern Linux contiguous physical page unit (replacing raw compound page) tracked in page cache (mapping), LRU lists, and page tables."
+  page: "Core per-4KB physical page frame metadata descriptor tracked inside mem_map; increasingly wrapped by struct folio."
+  address_space: "Page-cache container bridging an inode or swap space to its cached folios/pages (i_pages XArray) and address_space_operations."
+  kmem_cache: "SLUB slab allocator cache managing fixed-size kernel object pools (e.g. task_struct_cachep, filp_cachep, dentry_cache)."
+  file: "Open file description (created per open/dup) holding current offset (f_pos), mode/flags, file_operations (f_op), and path (f_path -> dentry + vfsmount)."
+  path: "Compact 16-byte VFS location pair combining a mounted filesystem instance (mnt: struct vfsmount *) and directory entry (dentry: struct dentry *)."
+  dentry: "Directory entry cache node bridging a filename to an inode and organizing the VFS path hierarchy."
+  inode: "Filesystem object metadata (mode, size, ownership, timestamps, inode_operations, address_space i_mapping) independent of path names."
+  super_block: "Mounted filesystem instance descriptor holding filesystem type (s_type), root dentry (s_root), block size, and super_operations (s_op)."
+  vfsmount: "Public VFS handle to a mounted filesystem instance pairing its root dentry (mnt_root) and super_block (mnt_sb)."
+  mount: "Internal VFS mount-tree node embedding struct vfsmount and tracking parent/child mount propagation and mountpoint dentries."
+  uts_namespace: "UTS namespace isolating hostname, domainname, and uname release/version identifiers per container."
+  ns_common: "Common embedded namespace header shared by mnt, pid, user, uts, net, and cgroup namespaces for refcounting and /proc/ns lookup."
+  net: "Network namespace container isolating interfaces (dev_base_head), routing tables, sockets, and protocol sysctls."
+  net_device: "Kernel representation of a network interface holding MAC/MTU state, net_device_ops, queues, and NAPI poll instances."
+  sk_buff: "Fundamental socket buffer (skb) representing a network packet with headroom/tailroom pointers and protocol headers."
+  sock: "Network-layer transport socket descriptor managing receive/send sk_buff queues, state, wait queues, and proto callbacks."
+  socket: "BSD/VFS-facing socket handle binding an open struct file and integer fd to an internal struct sock via proto_ops."
+  proto: "Transport protocol operations table (e.g. tcp_prot, udp_prot) defining connect, sendmsg, recvmsg, and slab allocation."
+  proto_ops: "Address-family syscall dispatch vector bridging struct socket operations (bind, listen, accept) to struct sock."
+  napi_struct: "New API (NAPI) interrupt-mitigation poll context scheduling batched RX packet polling on a net_device."
+  dst_entry: "Destination cache entry recording cached route output/input handlers, neighbour binding, and path MTU."
+  neighbour: "L3-to-L2 neighbor resolution (ARP/NDP) entry caching link-layer addresses and reachability state."
+  bio: "Unit of block I/O submission describing target block_device, sector offset (bi_iter), and scatter-gather bio_vec array."
+  bvec_iter: "Mutable cursor tracking current byte/sector position and remaining bytes during bio traversal or splitting."
+  bio_vec: "Contiguous physical page segment (bv_page, bv_len, bv_offset) describing one buffer in a struct bio."
+  block_device: "Partition or whole-disk block device handle referencing its gendisk, inode, and open claim state."
+  gendisk: "Generic block disk descriptor holding major/minor numbers, disk_name, partitions, and backing request_queue."
+  request_queue: "Block layer queue state tying a gendisk to blk-mq tag sets, I/O elevator/scheduler, and queue limits."
+  backing_dev_info: "Per-device writeback coordination object tracking congestion state and default bdi_writeback context."
+  bdi_writeback: "Per-cgroup/device dirty-page writeback worker state scheduling periodic background and sync inode flushing."
+  cgroup: "Control group hierarchy node grouping tasks via css_set and attaching per-controller cgroup_subsys_state."
+  cgroup_subsys_state: "Per-controller state object (CSS) embedded in resource controllers (cpu, memory, io) for a specific cgroup."
+  css_set: "Reference-counted tuple of cgroup_subsys_state pointers shared by all tasks belonging to the same set of cgroups."
+  cgroup_root: "Root descriptor of a cgroup v1/v2 hierarchy tracking top-level cgroup and active subsystem mask."
+  cgroup_namespace: "Namespace virtualizing /proc/self/cgroup paths relative to a container's root cgroup."
+  pglist_data: "NUMA node memory descriptor (pg_data_t) owning memory zones, node lruvec, and kswapd wait state."
+  zone: "Physical memory allocation zone within a NUMA node (DMA, DMA32, Normal) holding buddy free_area lists and watermarks."
+  lruvec: "Per-node/memcg active and inactive page/folio LRU lists scanned during memory reclaim."
+  slab: "SLUB allocator slab page descriptor tracking per-kmem_cache freelist objects on a backing struct folio."
+  sighand_struct: "Shared signal handler table holding the sigaction[64] array and spinlock synchronized across CLONE_SIGHAND threads."
+  sigpending: "Per-task or per-thread-group queue head (list_head) and signal bitmask holding pending queued signals."
+  k_sigaction: "Kernel wrapper storing user struct sigaction disposition and kernel flags for a signal number."
+  user_struct: "Per-real-UID kernel resource tracking structure counting processes, pending signals, and locked memory."
+  group_info: "Sorted reference-counted array of supplementary GIDs attached to struct cred."
+  key: "Kernel keyring subsystem object storing typed cryptographic keys, payloads, and access permissions."
+  ucounts: "Hierarchical user-namespace-aware resource usage counters (rlimits, inotify, user namespaces)."
+
+syscalls:
+  openat:
+    summary: "Opens or creates a file relative to a directory fd, allocating a new struct file and installing an integer fd in files_struct."
+    structs:
+      - name: file
+        reason: "allocates struct file for open description"
+      - name: files_struct
+        reason: "installs new fd slot pointing to struct file"
+      - name: fdtable
+        reason: "writes fd pointer into fdt->fd[fd]"
+      - name: dentry
+        reason: "resolves pathname via VFS lookup"
+      - name: inode
+        reason: "binds file to underlying inode & checks permissions"
+      - name: path
+        reason: "populates file->f_path (mnt + dentry)"
+  open:
+    summary: "Legacy pathname open delegating to do_sys_openat2(AT_FDCWD) to allocate a struct file and fd."
+    structs:
+      - name: file
+        reason: "creates open file description"
+      - name: files_struct
+        reason: "allocates and assigns process fd"
+      - name: dentry
+        reason: "looks up path relative to current->fs->pwd"
+  close:
+    summary: "Removes an integer fd from the process fdtable and drops the last reference on struct file, releasing the dentry/inode."
+    structs:
+      - name: files_struct
+        reason: "clears fd bit and detaches slot"
+      - name: fdtable
+        reason: "nulls fdt->fd[fd]"
+      - name: file
+        reason: "calls filp_close() / fput()"
+  read:
+    summary: "Resolves fd to struct file and invokes vfs_read() -> file->f_op->read_iter(), advancing file->f_pos."
+    structs:
+      - name: file
+        reason: "reads via f_op and updates f_pos"
+      - name: files_struct
+        reason: "looks up fd via fdget_pos()"
+      - name: inode
+        reason: "reads cached folios via inode->i_mapping"
+      - name: address_space
+        reason: "page cache lookup for buffered reads"
+  write:
+    summary: "Resolves fd to struct file and dispatches vfs_write() -> file->f_op->write_iter(), marking page cache folios dirty."
+    structs:
+      - name: file
+        reason: "writes via f_op and updates f_pos"
+      - name: files_struct
+        reason: "looks up fd via fdget_pos()"
+      - name: inode
+        reason: "updates mtime/size and dirty pages"
+      - name: address_space
+        reason: "allocates/dirties page cache folios"
+  lseek:
+    summary: "Repositions the read/write offset (file->f_pos) on an open struct file."
+    structs:
+      - name: file
+        reason: "modifies f_pos under f_pos_lock"
+      - name: files_struct
+        reason: "resolves fd to struct file"
+  dup3:
+    summary: "Duplicates an existing fd onto a target fd slot so two descriptors share the same struct file."
+    structs:
+      - name: files_struct
+        reason: "allocates target fd slot"
+      - name: fdtable
+        reason: "shares struct file* across two fd entries"
+      - name: file
+        reason: "increments f_ref on shared struct file"
+  dup2:
+    summary: "Duplicates oldfd onto newfd in the process fdtable, closing newfd first if already open."
+    structs:
+      - name: files_struct
+        reason: "updates process fd table"
+      - name: fdtable
+        reason: "updates fd array entry"
+      - name: file
+        reason: "shares open struct file reference"
+  statx:
+    summary: "Queries extended filesystem metadata (mode, size, timestamps, mount ID) from a path's inode."
+    structs:
+      - name: inode
+        reason: "reads file metadata via getattr"
+      - name: path
+        reason: "resolves user pathname to vfsmount + dentry"
+      - name: dentry
+        reason: "traverses cached directory entries"
+  mount:
+    summary: "Attaches a filesystem super_block into the VFS mount tree under the caller's mnt_namespace."
+    structs:
+      - name: mount
+        reason: "creates and attaches new struct mount node"
+      - name: vfsmount
+        reason: "initializes public mount handle"
+      - name: super_block
+        reason: "creates or reuses filesystem super_block"
+      - name: mnt_namespace
+        reason: "inserts mount into namespace tree"
+      - name: path
+        reason: "resolves target mountpoint path"
+  umount:
+    summary: "Detaches a mounted filesystem from the current mnt_namespace and drops its super_block reference when idle."
+    structs:
+      - name: mount
+        reason: "detaches struct mount from parent tree"
+      - name: vfsmount
+        reason: "releases mount reference"
+      - name: mnt_namespace
+        reason: "removes mount from namespace"
+      - name: super_block
+        reason: "deactivates super_block on last umount"
+  mkdirat:
+    summary: "Looks up the parent dentry/inode and creates a new directory inode via i_op->mkdir()."
+    structs:
+      - name: dentry
+        reason: "allocates and instantiates new directory dentry"
+      - name: inode
+        reason: "invokes parent dir->i_op->mkdir()"
+      - name: path
+        reason: "resolves parent path"
+  unlinkat:
+    summary: "Removes a directory entry name from its parent dentry and decrements the target inode's i_nlink."
+    structs:
+      - name: dentry
+        reason: "unhashes deleted dentry from dcache"
+      - name: inode
+        reason: "invokes dir->i_op->unlink() and drops i_nlink"
+      - name: path
+        reason: "resolves target parent path"
+  renameat2:
+    summary: "Atomically moves or exchanges directory entries across parent dentries/inodes on the same mount."
+    structs:
+      - name: dentry
+        reason: "re-parents/renames dentry in dcache"
+      - name: inode
+        reason: "invokes dir->i_op->rename()"
+      - name: super_block
+        reason: "serializes cross-dir rename via s_vfs_rename_mutex"
+  chdir:
+    summary: "Updates the calling process's current working directory (fs_struct->pwd) to a resolved directory path."
+    structs:
+      - name: fs_struct
+        reason: "replaces current->fs->pwd path"
+      - name: path
+        reason: "resolves new directory struct path"
+      - name: dentry
+        reason: "pins target directory dentry"
+  ftruncate:
+    summary: "Truncates or extends a file's size via struct file -> inode -> notify_change()."
+    structs:
+      - name: file
+        reason: "resolves fd and checks write access"
+      - name: inode
+        reason: "updates i_size and truncates page cache"
+      - name: address_space
+        reason: "invalidates truncated folios"
+  brk:
+    summary: "Expands or shrinks the process heap VMA in mm_struct (updating mm->brk and mapping anonymous pages)."
+    structs:
+      - name: mm_struct
+        reason: "updates mm->brk under mmap_lock"
+      - name: vm_area_struct
+        reason: "creates or extends anonymous heap VMA"
+  mmap_pgoff:
+    summary: "Creates a new virtual memory mapping (vm_area_struct) in mm_struct, optionally backed by struct file."
+    structs:
+      - name: mm_struct
+        reason: "inserts VMA into mm->mm_mt maple tree"
+      - name: vm_area_struct
+        reason: "allocates and configures new VMA"
+      - name: file
+        reason: "binds vm_file and calls f_op->mmap()"
+      - name: address_space
+        reason: "links file-backed VMA into i_mmap tree"
+  munmap:
+    summary: "Unmaps a virtual address range from mm_struct, splitting/removing vm_area_struct entries and freeing page tables."
+    structs:
+      - name: mm_struct
+        reason: "removes VMAs from mm_mt under mmap_lock"
+      - name: vm_area_struct
+        reason: "splits or frees overlapping VMAs"
+  mprotect:
+    summary: "Updates page permissions (vm_flags / vm_page_prot) on vm_area_struct regions in mm_struct and updates PTEs."
+    structs:
+      - name: mm_struct
+        reason: "locks mm_struct and walks VMAs"
+      - name: vm_area_struct
+        reason: "updates vm_flags and splits VMA if partial"
+  mremap:
+    summary: "Grows, shrinks, or moves an existing virtual memory mapping (vm_area_struct) within mm_struct."
+    structs:
+      - name: mm_struct
+        reason: "updates mm_mt and moves page table entries"
+      - name: vm_area_struct
+        reason: "resizes or relocates VMA"
+  madvise:
+    summary: "Applies memory-management hints (DONTNEED, WILLNEED, HUGEPAGE) to vm_area_struct ranges in mm_struct."
+    structs:
+      - name: mm_struct
+        reason: "walks VMAs in target address range"
+      - name: vm_area_struct
+        reason: "inspects/splits VMA flags and zaps pages"
+      - name: folio
+        reason: "reclaims, faults, or pages out folios"
+  mlock:
+    summary: "Pins virtual memory pages in RAM by setting VM_LOCKED on vm_area_struct regions in mm_struct."
+    structs:
+      - name: mm_struct
+        reason: "updates mm->locked_vm accounting"
+      - name: vm_area_struct
+        reason: "marks VMAs VM_LOCKED and faults pages in"
+  clone:
+    summary: "Creates a new task_struct sharing or copying mm_struct, files_struct, fs_struct, signal_struct, and namespaces."
+    structs:
+      - name: task_struct
+        reason: "allocates and initializes child task_struct"
+      - name: mm_struct
+        reason: "shares (CLONE_VM) or COW-duplicates mm_struct"
+      - name: files_struct
+        reason: "shares or copies open fd table"
+      - name: fs_struct
+        reason: "shares or copies cwd/root"
+      - name: nsproxy
+        reason: "clones or shares namespace proxy"
+      - name: thread_struct
+        reason: "copies CPU/TLS state for child thread"
+      - name: signal_struct
+        reason: "shares or allocates signal descriptor"
+  clone3:
+    summary: "Modern extensible task/thread/container creation syscall populating task_struct and selected namespaces."
+    structs:
+      - name: task_struct
+        reason: "allocates new process/thread descriptor"
+      - name: mm_struct
+        reason: "shares or duplicates address space"
+      - name: files_struct
+        reason: "shares or duplicates fd table"
+      - name: nsproxy
+        reason: "creates new namespaces (CLONE_NEW*)"
+      - name: pid_namespace
+        reason: "supports CLONE_INTO_CGROUP / PID allocation"
+  fork:
+    summary: "Creates a new child process (task_struct) with a copy-on-write duplicate of mm_struct and cloned files_struct."
+    structs:
+      - name: task_struct
+        reason: "duplicates parent task_struct"
+      - name: mm_struct
+        reason: "COW-duplicates parent page tables & VMAs"
+      - name: files_struct
+        reason: "clones parent open file descriptors"
+      - name: fs_struct
+        reason: "clones parent root and pwd"
+  vfork:
+    summary: "Creates a child task_struct that temporarily shares the parent's mm_struct until execve or exit."
+    structs:
+      - name: task_struct
+        reason: "creates child task waiting on vfork_done"
+      - name: mm_struct
+        reason: "shares parent mm_struct without copying"
+  execve:
+    summary: "Replaces the current task_struct's address space (mm_struct) with a new executable struct file via binfmt."
+    structs:
+      - name: task_struct
+        reason: "swaps active mm and resets thread state"
+      - name: mm_struct
+        reason: "allocates fresh mm_struct and drops old mm"
+      - name: file
+        reason: "opens executable binary struct file"
+      - name: cred
+        reason: "installs new credentials (setuid/capabilities)"
+      - name: files_struct
+        reason: "closes O_CLOEXEC file descriptors"
+  exit_group:
+    summary: "Terminates all threads in the thread group, releasing each task_struct's mm_struct, files_struct, fs_struct, and nsproxy."
+    structs:
+      - name: task_struct
+        reason: "transitions task to TASK_DEAD / zombie"
+      - name: signal_struct
+        reason: "notifies sibling threads in thread group"
+      - name: mm_struct
+        reason: "calls mmput() to tear down address space"
+      - name: files_struct
+        reason: "closes all remaining open file descriptors"
+      - name: nsproxy
+        reason: "drops namespace references on exit"
+  unshare:
+    summary: "Detaches namespaces (mnt/pid/user/uts/net/cgroup) or fs/files for the calling task_struct into a new nsproxy."
+    structs:
+      - name: task_struct
+        reason: "updates current->nsproxy / fs / files"
+      - name: nsproxy
+        reason: "allocates new nsproxy with unshared namespaces"
+      - name: mnt_namespace
+        reason: "clones mount tree on CLONE_NEWNS"
+      - name: user_namespace
+        reason: "creates child user_namespace on CLONE_NEWUSER"
+      - name: pid_namespace
+        reason: "creates child pid_namespace for future children"
+      - name: fs_struct
+        reason: "unshares root/pwd on CLONE_FS"
+      - name: files_struct
+        reason: "unshares fd table on CLONE_FILES"
+  setns:
+    summary: "Moves the calling task_struct into an existing namespace referenced by a namespace fd or pidfd."
+    structs:
+      - name: task_struct
+        reason: "switches current->nsproxy to target namespaces"
+      - name: nsproxy
+        reason: "installs new nsproxy holding target namespaces"
+      - name: file
+        reason: "resolves namespace fd / pidfd to struct file"
+      - name: ns_common
+        reason: "validates target namespace type & permissions"
+  socket:
+    summary: "Allocates a kernel struct socket and transport struct sock in current->nsproxy->net_ns, returning an installed fd."
+    structs:
+      - name: socket
+        reason: "allocates BSD/VFS socket handle"
+      - name: sock
+        reason: "creates underlying protocol struct sock"
+      - name: proto_ops
+        reason: "binds address-family operation table"
+      - name: net
+        reason: "creates socket inside current->nsproxy->net_ns"
+      - name: file
+        reason: "wraps socket in a sock_alloc_file struct file"
+      - name: files_struct
+        reason: "installs socket fd in process fdtable"
+  bind:
+    summary: "Binds an unbound struct socket/sock to a local network address via socket->ops->bind()."
+    structs:
+      - name: socket
+        reason: "looks up struct socket from fd"
+      - name: sock
+        reason: "stores bound local port/address"
+      - name: proto_ops
+        reason: "dispatches family bind callback"
+  listen:
+    summary: "Transitions a connection-oriented socket/sock into TCP_LISTEN state with an accept backlog."
+    structs:
+      - name: socket
+        reason: "looks up listening struct socket"
+      - name: sock
+        reason: "configures sk_max_ack_backlog and listen queue"
+      - name: proto_ops
+        reason: "invokes ops->listen()"
+  accept4:
+    summary: "Dequeues an incoming connection from a listening struct sock, allocating a new struct socket, file, and fd."
+    structs:
+      - name: socket
+        reason: "allocates newsock for accepted peer"
+      - name: sock
+        reason: "accepts child connection socket"
+      - name: file
+        reason: "allocates new struct file for accepted socket"
+      - name: files_struct
+        reason: "installs new fd for accepted connection"
+  connect:
+    summary: "Initiates a client connection or sets the default peer address on a struct socket/sock."
+    structs:
+      - name: socket
+        reason: "resolves client fd to struct socket"
+      - name: sock
+        reason: "connects underlying transport sock"
+      - name: dst_entry
+        reason: "resolves/caches output route dst_entry"
+  sendto:
+    summary: "Transmits user data buffers over a struct socket/sock, encapsulating payload in sk_buff packets."
+    structs:
+      - name: socket
+        reason: "resolves fd and invokes sock_sendmsg()"
+      - name: sock
+        reason: "queues payload onto socket send buffer"
+      - name: sk_buff
+        reason: "allocates and sends packet sk_buff"
+  recvfrom:
+    summary: "Receives packet data from a struct socket/sock receive queue, copying payloads out of sk_buff."
+    structs:
+      - name: socket
+        reason: "resolves fd and invokes sock_recvmsg()"
+      - name: sock
+        reason: "reads queued packets from sk_receive_queue"
+      - name: sk_buff
+        reason: "dequeues received sk_buff fragments"
+  setsockopt:
+    summary: "Configures socket-level or transport-protocol options on struct socket and struct sock."
+    structs:
+      - name: socket
+        reason: "dispatches SOL_SOCKET or proto_ops setsockopt"
+      - name: sock
+        reason: "updates socket buffer/timeout/protocol state"
+  sendmsg:
+    summary: "Sends scatter-gather message iovecs and ancillary control data over a struct socket."
+    structs:
+      - name: socket
+        reason: "invokes ops->sendmsg()"
+      - name: sock
+        reason: "allocates sk_buff and transmits via proto"
+      - name: sk_buff
+        reason: "builds packet headers and payload"
+  recvmsg:
+    summary: "Receives scatter-gather message buffers and control metadata from a struct socket."
+    structs:
+      - name: socket
+        reason: "invokes ops->recvmsg()"
+      - name: sock
+        reason: "consumes queued packets"
+      - name: sk_buff
+        reason: "reads packet payload into iovec"
+  shutdown:
+    summary: "Closes one or both halves of a full-duplex struct socket connection via ops->shutdown()."
+    structs:
+      - name: socket
+        reason: "resolves fd to struct socket"
+      - name: sock
+        reason: "sets SHUTDOWN bits and notifies peers"
+  kill:
+    summary: "Delivers a POSIX signal to a target task_struct, process group, or thread group via signal_struct/sigpending."
+    structs:
+      - name: task_struct
+        reason: "looks up target task in PID namespace"
+      - name: signal_struct
+        reason: "queues group-wide pending signal"
+      - name: sigpending
+        reason: "appends sigqueue entry to pending queue"
+  tgkill:
+    summary: "Sends a targeted signal to a specific thread (task_struct) within a verified thread group (tgid)."
+    structs:
+      - name: task_struct
+        reason: "targets specific thread task_struct"
+      - name: sigpending
+        reason: "queues signal into target thread pending queue"
+  rt_sigaction:
+    summary: "Inspects or updates a signal handler disposition (k_sigaction) inside current->sighand->action[]."
+    structs:
+      - name: task_struct
+        reason: "reads/updates current->sighand"
+      - name: sighand_struct
+        reason: "locks siglock and updates action[sig]"
+      - name: k_sigaction
+        reason: "stores new kernel sigaction disposition"
+  rt_sigprocmask:
+    summary: "Blocks or unblocks signals in current->blocked while checking pending queues (sigpending)."
+    structs:
+      - name: task_struct
+        reason: "updates current->blocked signal mask"
+      - name: sigpending
+        reason: "recomputes TIF_SIGPENDING against queued signals"
+  pidfd_send_signal:
+    summary: "Sends a signal race-freely to the process referenced by an open pidfd struct file."
+    structs:
+      - name: file
+        reason: "resolves pidfd to struct pid"
+      - name: task_struct
+        reason: "targets process resolved from pidfd"
+      - name: sigpending
+        reason: "queues signal for target task"
+  setuid:
+    summary: "Prepares a modified copy of struct cred with updated UIDs and commits it to current->cred."
+    structs:
+      - name: cred
+        reason: "prepares and commits updated struct cred"
+      - name: task_struct
+        reason: "replaces current->cred atomically"
+      - name: user_struct
+        reason: "updates per-UID user_struct accounting"
+  setresuid:
+    summary: "Atomically sets real, effective, and saved UIDs on a newly prepared struct cred."
+    structs:
+      - name: cred
+        reason: "updates ruid/euid/suid on new struct cred"
+      - name: task_struct
+        reason: "commits new credentials onto task_struct"
+      - name: user_struct
+        reason: "adjusts user_struct process counts"
+  add_key:
+    summary: "Creates or updates a kernel struct key in the process/session keyring inside cred."
+    structs:
+      - name: key
+        reason: "allocates and links new kernel struct key"
+      - name: cred
+        reason: "looks up destination keyring from current_cred()"
+  request_key:
+    summary: "Searches the task's keyrings (via struct cred) for a matching struct key or invokes /sbin/request-key."
+    structs:
+      - name: key
+        reason: "searches and returns matching struct key"
+      - name: cred
+        reason: "uses process/thread/session keyrings in cred"
+  keyctl:
+    summary: "Multiplexed keyring control syscall operating on struct key permissions, payloads, links, and revocation."
+    structs:
+      - name: key
+        reason: "mutates or reads referenced struct key"
+      - name: cred
+        reason: "updates session keyring on cred"
+  ioprio_set:
+    summary: "Sets block I/O scheduling class and priority on target task_struct IO contexts."
+    structs:
+      - name: task_struct
+        reason: "updates io_context priority on target tasks"
+  io_uring_setup:
+    summary: "Initializes an asynchronous I/O ring instance (mapped via struct file + mm_struct) returning a ring fd."
+    structs:
+      - name: file
+        reason: "allocates anon_inode struct file for ring fd"
+      - name: files_struct
+        reason: "installs ring fd into process fdtable"
+      - name: mm_struct
+        reason: "accounts pinned ring memory under mm"
+  io_uring_enter:
+    summary: "Submits queued async block/socket/file SQEs and waits for CQEs on an io_uring struct file."
+    structs:
+      - name: file
+        reason: "resolves io_uring fd and target file SQEs"
+      - name: mm_struct
+        reason: "reads ring buffers shared with userspace"

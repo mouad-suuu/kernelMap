@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "documenter"
+version = "0.1.0"
+description = "C and Linux kernel struct documenter, indexer, verifier, and explorer"
+requires-python = ">=3.11"
+dependencies = [
+    "libclang>=18.1.1",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pyyaml>=6.0.1",
+    "pyelftools>=0.31",
+]
+
+[project.scripts]
+documenter = "documenter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["documenter*"]
+
+[tool.setuptools.package-data]
+documenter = ["schema.sql"]
