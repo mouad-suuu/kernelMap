@@ -270,39 +270,79 @@ def test_fastapi_endpoints_and_live_overlay(indexed_workspace):
 
 
 def test_read_only_mode_and_static_root_assets(indexed_workspace, tmp_path: Path):
+    import importlib.util
+    import os
+    import shutil
+
     dist_dir = tmp_path / "dist"
     (dist_dir / "assets").mkdir(parents=True)
     (dist_dir / "index.html").write_text("<html>kernelMap</html>", encoding="utf-8")
     (dist_dir / "favicon.png").write_bytes(b"PNGFAV")
     (dist_dir / "logo.png").write_bytes(b"PNGLOGO")
 
-    ro_app = create_app(
-        db_path=indexed_workspace["db_path"],
-        overlay_path=indexed_workspace["overlay_path"],
-        frontend_dist=dist_dir,
-        read_only=True,
-    )
-    client = TestClient(ro_app)
+    # Copy DB into a strictly read-only directory (simulating Vercel /var/task or Docker :ro)
+    ro_dir = tmp_path / "ro_mount"
+    ro_dir.mkdir()
+    ro_db = ro_dir / "readonly.db"
+    shutil.copy2(indexed_workspace["db_path"], ro_db)
+    ro_db.chmod(0o444)
+    ro_dir.chmod(0o555)
 
-    meta = client.get("/api/v1/meta").json()
-    assert meta["read_only"] is True
+    try:
+        ro_app = create_app(
+            db_path=ro_db,
+            overlay_path=indexed_workspace["overlay_path"],
+            frontend_dist=dist_dir,
+            read_only=True,
+        )
+        client = TestClient(ro_app)
 
-    post_res = client.post(
-        "/api/v1/overlays",
-        json={"struct_name": "file", "note": "should fail in read-only"},
-    )
-    assert post_res.status_code == 403
+        meta = client.get("/api/v1/meta").json()
+        assert meta["read_only"] is True
+        assert meta["counts"]["structs"] >= 6
 
-    assert client.get("/").status_code == 200
-    fav_res = client.get("/favicon.png")
-    assert fav_res.status_code == 200
-    assert fav_res.content == b"PNGFAV"
+        post_res = client.post(
+            "/api/v1/overlays",
+            json={"struct_name": "file", "note": "should fail in read-only"},
+        )
+        assert post_res.status_code == 403
 
-    logo_res = client.get("/logo.png")
-    assert logo_res.status_code == 200
-    assert logo_res.content == b"PNGLOGO"
+        assert client.get("/").status_code == 200
+        fav_res = client.get("/favicon.png")
+        assert fav_res.status_code == 200
+        assert fav_res.content == b"PNGFAV"
 
-    assert client.get("/does-not-exist.png").status_code == 404
+        logo_res = client.get("/logo.png")
+        assert logo_res.status_code == 200
+        assert logo_res.content == b"PNGLOGO"
+
+        assert client.get("/does-not-exist.png").status_code == 404
+
+        # Verify Vercel ASGI entrypoint api/index.py loads and serves read-only cleanly
+        prev_env = os.environ.get("KERNELMAP_DB")
+        os.environ["KERNELMAP_DB"] = str(ro_db)
+        try:
+            api_entry = Path(__file__).resolve().parent.parent / "api" / "index.py"
+            spec = importlib.util.spec_from_file_location("vercel_api_index", api_entry)
+            assert spec is not None and spec.loader is not None
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            vercel_client = TestClient(mod.app)
+            v_meta = vercel_client.get("/api/v1/meta")
+            assert v_meta.status_code == 200
+            assert v_meta.json()["read_only"] is True
+            assert vercel_client.post(
+                "/api/v1/overlays",
+                json={"struct_name": "file", "note": "blocked"},
+            ).status_code == 403
+        finally:
+            if prev_env is None:
+                os.environ.pop("KERNELMAP_DB", None)
+            else:
+                os.environ["KERNELMAP_DB"] = prev_env
+    finally:
+        ro_dir.chmod(0o755)
+        ro_db.chmod(0o644)
 
 
 def test_cli_end_to_end(indexed_workspace, tmp_path: Path):

@@ -23,6 +23,10 @@ A struct-centric C codebase explorer, documentation database, and verifier. Maps
 documenter/
 ├── README.md                   # Project overview, quickstart, CLI & REST API reference
 ├── PROJECT_MAP.md              # Architectural source of truth
+├── vercel.json                 # Vercel build, SPA/API rewrites & serverless includeFiles
+├── requirements.txt            # Minimal root Python deps for Vercel serverless runtime
+├── api/
+│   └── index.py                # Vercel read-only FastAPI ASGI entrypoint (+ KERNELMAP_DB_URL fallback)
 ├── Dockerfile                  # Multi-stage Node + slim Python read-only web container
 ├── .dockerignore
 ├── docs/
@@ -34,7 +38,7 @@ documenter/
 │   └── documenter/
 │       ├── __init__.py
 │       ├── schema.sql          # Canonical SQLite DDL + FTS5 tables
-│       ├── db.py               # Canonical DB repository, BFS queries & overlay sync
+│       ├── db.py               # Canonical DB repository, immutable read-only URI mode, BFS & overlay sync
 │       ├── indexer.py          # Parallel Clang AST indexer + header-first API & noise filter
 │       ├── source_resolver.py  # Pass 2 .c body & comment resolver for uncompiled header APIs
 │       ├── syscalls.py         # SYSCALL_DEFINE extractor (mm/fs/kernel/ipc/net/security/block/io_uring)
@@ -44,7 +48,9 @@ documenter/
 ├── overlays/
 │   └── linux-core.yaml         # Curated intrusive container links, notes & syscalls (keyed by struct/field names)
 ├── scripts/
-│   └── setup_linux.sh          # Shallow Linux clone + scoped mm/fs build + compile_commands
+│   ├── setup_linux.sh          # Shallow Linux clone + scoped mm/fs build + compile_commands
+│   ├── vercel_build.sh         # Vercel build hook (frontend build + KERNELMAP_DB_URL download)
+│   └── export_release_db.py    # Export rollback-journal single-file linux-core.db.gz for Releases
 ├── frontend/                   # React + React Flow + ELKjs interactive ERD UI
 │   ├── public/
 │   │   ├── logo.png            # 256x256 navbar brand mark

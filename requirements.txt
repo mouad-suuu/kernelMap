@@ -1,0 +1,3 @@
+# Slim Python runtime dependencies for Vercel serverless deployment (no libclang required).
+fastapi>=0.115.0
+pyyaml>=6.0.1

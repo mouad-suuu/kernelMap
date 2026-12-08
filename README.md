@@ -156,7 +156,22 @@ cd ..
 - `documenter stats`: Print snapshot counts, visibility breakdown, verification coverage, and top connected structs.
 - `documenter serve`: Launch the FastAPI server (`--host`, `--port`, `--overlay`, `--frontend-dist`, `--read-only` / `KERNELMAP_READ_ONLY=1`).
 
-## Deploying as a Website (Docker)
+## Deploying on Vercel (Recommended Free Web Hosting)
+
+`kernelMap` is preconfigured for **Vercel** via [vercel.json](vercel.json), [api/index.py](api/index.py), root [requirements.txt](requirements.txt), and [scripts/vercel_build.sh](scripts/vercel_build.sh). The frontend is served from Vercel's edge CDN while `/api/*` runs FastAPI against an immutable read-only SQLite snapshot (`?mode=ro&immutable=1`).
+
+1. Export a clean, single-file compressed snapshot (`~10.6 MiB`) without committing binaries to Git:
+
+   ```bash
+   python3 scripts/export_release_db.py --src data/linux-core.db --out data/linux-core.db.gz
+   ```
+
+2. Push your repo to GitHub (`git@github.com:mouad-suuu/kernelMap.git`) and attach `data/linux-core.db.gz` to a **GitHub Release** (e.g. `v0.1.0-linux-7.4`), then copy its direct download URL.
+3. Import the GitHub repository in **Vercel** and add one Environment Variable:
+   - `KERNELMAP_DB_URL` = `https://github.com/mouad-suuu/kernelMap/releases/download/<tag>/linux-core.db.gz`
+4. Click **Deploy**. `scripts/vercel_build.sh` builds `frontend/dist`, downloads and decompresses the snapshot into `data/linux-core.db`, and bundles it into the read-only Python function (`POST /api/v1/overlays` returns `403`, and the UI hides the `Overlays` tab).
+
+## Deploying with Docker (Self-Hosted / Render / Fly.io)
 
 Serving a built snapshot requires only `fastapi`, `uvicorn`, and `pyyaml` (`backend/requirements-web.txt` — no `libclang` or kernel headers at runtime) and defaults to `--read-only` mode so public visitors cannot mutate overlays:
 

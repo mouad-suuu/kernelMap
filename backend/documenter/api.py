@@ -45,7 +45,7 @@ def create_app(
         allow_headers=["*"],
     )
 
-    db = Database(db_path)
+    db = Database(db_path, read_only=read_only)
     default_overlay = Path(overlay_path) if overlay_path else Path("overlays/custom.yaml")
 
     @app.get("/api/v1/meta")
