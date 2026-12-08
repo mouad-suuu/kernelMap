@@ -39,6 +39,7 @@ interface InspectorDrawerProps {
   onCanvasStructIds: Set<number>;
   sourceProvider: SourceLinkProvider;
   repoMeta?: SourceRepoMeta;
+  readOnly?: boolean;
   width: number;
   onWidthChange: (width: number) => void;
   onClose: () => void;
@@ -111,6 +112,7 @@ export function InspectorDrawer({
   onCanvasStructIds,
   sourceProvider,
   repoMeta,
+  readOnly = false,
   width,
   onWidthChange,
   onClose,
@@ -152,6 +154,8 @@ export function InspectorDrawer({
 
   if (!detail && !loading) return null;
 
+  const activeTab: DrawerTab =
+    readOnly && drawerTab === "overlays" ? "functions" : drawerTab;
   const isWide = width >= 680;
   const providerLabel = getProviderLabel(sourceProvider, repoMeta?.repoCommit);
   const roleMap = detail?.functions_by_role ?? {};
@@ -388,36 +392,38 @@ export function InspectorDrawer({
       {st && (
         <div className="drawer-tabs">
           <button
-            className={`drawer-tab ${drawerTab === "functions" ? "active" : ""}`}
+            className={`drawer-tab ${activeTab === "functions" ? "active" : ""}`}
             onClick={() => setDrawerTab("functions")}
           >
             <FileCode2 size={12} />
             <span>Functions ({allCount})</span>
           </button>
           <button
-            className={`drawer-tab ${drawerTab === "docs" ? "active" : ""}`}
+            className={`drawer-tab ${activeTab === "docs" ? "active" : ""}`}
             onClick={() => setDrawerTab("docs")}
           >
             <FileText size={12} />
             <span>Docs &amp; Source</span>
           </button>
           <button
-            className={`drawer-tab ${drawerTab === "fields" ? "active" : ""}`}
+            className={`drawer-tab ${activeTab === "fields" ? "active" : ""}`}
             onClick={() => setDrawerTab("fields")}
           >
             <Table2 size={12} />
             <span>Fields ({visibleFields.length})</span>
           </button>
-          <button
-            className={`drawer-tab ${drawerTab === "overlays" ? "active" : ""}`}
-            onClick={() => {
-              setDrawerTab("overlays");
-              setNoteText(st.notes || "");
-            }}
-          >
-            <Layers size={12} />
-            <span>Overlays</span>
-          </button>
+          {!readOnly && (
+            <button
+              className={`drawer-tab ${activeTab === "overlays" ? "active" : ""}`}
+              onClick={() => {
+                setDrawerTab("overlays");
+                setNoteText(st.notes || "");
+              }}
+            >
+              <Layers size={12} />
+              <span>Overlays</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -426,7 +432,7 @@ export function InspectorDrawer({
           <div style={{ color: "var(--text-secondary)" }}>Loading struct details...</div>
         )}
 
-        {st && detail && drawerTab === "functions" && (
+        {st && detail && activeTab === "functions" && (
           <>
             {st.notes && (
               <div className="summary-note-banner">
@@ -644,7 +650,7 @@ export function InspectorDrawer({
           </>
         )}
 
-        {st && detail && drawerTab === "docs" && (
+        {st && detail && activeTab === "docs" && (
           <>
             <div className="section-card">
               <div className="section-heading">
@@ -695,7 +701,7 @@ export function InspectorDrawer({
           </>
         )}
 
-        {st && detail && drawerTab === "fields" && (
+        {st && detail && activeTab === "fields" && (
           <div className="section-card">
             <div className="section-heading">
               <span>Struct Layout</span>
@@ -737,7 +743,7 @@ export function InspectorDrawer({
           </div>
         )}
 
-        {st && detail && drawerTab === "overlays" && (
+        {st && detail && activeTab === "overlays" && (
           <>
             <div className="section-card">
               <div className="section-heading">

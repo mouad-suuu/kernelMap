@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -263,6 +263,59 @@ function buildFlowElements(opts: {
 const DEFAULT_PRESET = CONTROL_BLOCK_PRESETS.find((p) => p.id === "memory")!;
 const DRAWER_WIDTH_STORAGE_KEY = "documenter:drawerWidth";
 
+function parseInitialRoute(): {
+  seed: string;
+  depth: number;
+  structName: string | null;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const presetId = params.get("preset");
+    const preset = presetId
+      ? CONTROL_BLOCK_PRESETS.find((p) => p.id === presetId)
+      : undefined;
+    const seedParam = params.get("seed")?.trim();
+    const depthRaw = params.get("depth");
+    const depthParsed = depthRaw !== null ? Number(depthRaw) : NaN;
+    const structName = params.get("struct")?.trim() || null;
+
+    if (preset) {
+      return {
+        seed: preset.seed,
+        depth: Number.isFinite(depthParsed)
+          ? Math.max(0, Math.min(2, Math.round(depthParsed)))
+          : preset.depth,
+        structName,
+      };
+    }
+    if (seedParam) {
+      return {
+        seed: seedParam,
+        depth: Number.isFinite(depthParsed)
+          ? Math.max(0, Math.min(2, Math.round(depthParsed)))
+          : 1,
+        structName,
+      };
+    }
+    if (structName) {
+      return {
+        seed: structName,
+        depth: Number.isFinite(depthParsed)
+          ? Math.max(0, Math.min(2, Math.round(depthParsed)))
+          : 1,
+        structName,
+      };
+    }
+  } catch {
+    // Ignore malformed query strings
+  }
+  return {
+    seed: DEFAULT_PRESET.seed,
+    depth: DEFAULT_PRESET.depth,
+    structName: null,
+  };
+}
+
 function loadInitialDrawerWidth(): number {
   try {
     const raw = window.localStorage.getItem(DRAWER_WIDTH_STORAGE_KEY);
@@ -280,9 +333,12 @@ function loadInitialDrawerWidth(): number {
 }
 
 function ExplorerApp() {
+  const [initialRoute] = useState(() => parseInitialRoute());
+  const pendingStructRef = useRef<string | null>(initialRoute.structName);
+  const fetchSeqRef = useRef(0);
   const [meta, setMeta] = useState<MetaResponse | null>(null);
-  const [seed, setSeed] = useState(DEFAULT_PRESET.seed);
-  const [depth, setDepth] = useState(DEFAULT_PRESET.depth);
+  const [seed, setSeed] = useState(initialRoute.seed);
+  const [depth, setDepth] = useState(initialRoute.depth);
   const [direction, setDirection] = useState("outgoing");
   const [hidePlumbing, setHidePlumbing] = useState(true);
   const [showAllLabels, setShowAllLabels] = useState(false);
@@ -374,6 +430,7 @@ function ExplorerApp() {
   }, []);
 
   const loadGraph = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoadingGraph(true);
     setGraphError(null);
     setSelectedEdgeId(null);
@@ -387,9 +444,16 @@ function ExplorerApp() {
         maxNodes: 45,
         hidePlumbing,
       });
+      if (seq !== fetchSeqRef.current) return;
+      const wanted = pendingStructRef.current;
+      const initialMatch = wanted
+        ? data.nodes.find((n) => n.name === wanted)
+        : undefined;
+      pendingStructRef.current = null;
       setGraph(data);
-      setSelectedStructId(data.seed_id);
+      setSelectedStructId(initialMatch ? initialMatch.id : data.seed_id);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setGraph(null);
       setNodes([]);
       setEdges([]);
@@ -397,7 +461,9 @@ function ExplorerApp() {
         err instanceof Error ? err.message : "Failed to load graph."
       );
     } finally {
-      setLoadingGraph(false);
+      if (seq === fetchSeqRef.current) {
+        setLoadingGraph(false);
+      }
     }
   }, [seed, depth, direction, boundaries, hidePlumbing, setEdges, setNodes]);
 
@@ -424,6 +490,7 @@ function ExplorerApp() {
   }, []);
 
   const handleFocusSeed = useCallback((structName: string) => {
+    pendingStructRef.current = null;
     setSeed(structName);
     setDepth((d) => (d === 0 ? 1 : d));
     setExpandedRelational({});
@@ -431,6 +498,7 @@ function ExplorerApp() {
   }, []);
 
   const handleSelectPreset = useCallback((preset: ControlBlockPreset) => {
+    pendingStructRef.current = null;
     setSeed(preset.seed);
     setDepth(preset.depth);
     setExpandedRelational({});
@@ -551,6 +619,39 @@ function ExplorerApp() {
     setNodes,
     setEdges,
   ]);
+
+  useEffect(() => {
+    if (!graph || loadingGraph) return;
+    try {
+      const params = new URLSearchParams();
+      const matchedPreset = CONTROL_BLOCK_PRESETS.find(
+        (p) => p.seed === seed && p.depth === depth
+      );
+      if (matchedPreset) {
+        params.set("preset", matchedPreset.id);
+      } else {
+        params.set("seed", seed);
+        params.set("depth", String(depth));
+      }
+      const activeNode =
+        selectedStructId !== null
+          ? graph.nodes.find((n) => n.id === selectedStructId)
+          : undefined;
+      if (activeNode) {
+        params.set("struct", activeNode.name);
+      }
+      const nextSearch = `?${params.toString()}`;
+      if (window.location.search !== nextSearch) {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${nextSearch}${window.location.hash}`
+        );
+      }
+    } catch {
+      // Ignore history API errors
+    }
+  }, [graph, loadingGraph, seed, depth, selectedStructId]);
 
   const isDrawerOpen = selectedStructId !== null;
   useEffect(() => {
@@ -853,9 +954,13 @@ function ExplorerApp() {
           onCanvasStructIds={onCanvasStructIds}
           sourceProvider={sourceProvider}
           repoMeta={repoMeta}
+          readOnly={Boolean(meta?.read_only)}
           width={drawerWidth}
           onWidthChange={handleDrawerWidthChange}
-          onClose={() => setSelectedStructId(null)}
+          onClose={() => {
+            pendingStructRef.current = null;
+            setSelectedStructId(null);
+          }}
           onOpenFunction={(fid) => setSelectedFunctionId(fid)}
           onOpenSyscall={(scid) => setSelectedSyscallId(scid)}
           onFocusSeed={handleFocusSeed}

@@ -1,0 +1,14 @@
+.git/
+.venv/
+repos/
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+tests/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.db-wal
+*.db-shm
+.env
+.env.*

@@ -102,6 +102,7 @@ export interface MetaResponse {
   function_visibility_counts?: Record<string, number>;
   default_boundaries?: string[];
   plumbing_structs?: string[];
+  read_only?: boolean;
 }
 
 export interface SearchResponse {

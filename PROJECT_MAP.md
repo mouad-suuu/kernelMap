@@ -23,10 +23,14 @@ A struct-centric C codebase explorer, documentation database, and verifier. Maps
 documenter/
 ├── README.md                   # Project overview, quickstart, CLI & REST API reference
 ├── PROJECT_MAP.md              # Architectural source of truth
+├── Dockerfile                  # Multi-stage Node + slim Python read-only web container
+├── .dockerignore
 ├── docs/
+│   ├── logo.png                # kernelMap penguin mascot logo
 │   └── screenshot.png          # UI screenshot for README
 ├── backend/
-│   ├── requirements.txt
+│   ├── requirements.txt        # Full indexer + verifier + server dependencies
+│   ├── requirements-web.txt    # Slim runtime dependencies for serving prebuilt DBs
 │   └── documenter/
 │       ├── __init__.py
 │       ├── schema.sql          # Canonical SQLite DDL + FTS5 tables
@@ -35,13 +39,16 @@ documenter/
 │       ├── source_resolver.py  # Pass 2 .c body & comment resolver for uncompiled header APIs
 │       ├── syscalls.py         # SYSCALL_DEFINE extractor (mm/fs/kernel/ipc/net/security/block/io_uring)
 │       ├── verifier.py         # DWARF (struct + typedef), BTF & source round-trip verifier
-│       ├── api.py              # Thin FastAPI REST layer (/api/v1/*) + static serving
+│       ├── api.py              # Thin FastAPI REST layer (/api/v1/*) + static serving (--read-only)
 │       └── cli.py              # Unified CLI (index, verify, serve, stats, enrich-syscalls)
 ├── overlays/
 │   └── linux-core.yaml         # Curated intrusive container links, notes & syscalls (keyed by struct/field names)
 ├── scripts/
 │   └── setup_linux.sh          # Shallow Linux clone + scoped mm/fs build + compile_commands
 ├── frontend/                   # React + React Flow + ELKjs interactive ERD UI
+│   ├── public/
+│   │   ├── logo.png            # 256x256 navbar brand mark
+│   │   └── favicon.png         # 64x64 browser tab icon
 │   └── src/
 │       ├── components/         # TopBar, StructTableNode, InspectorDrawer, CodeBlock, Modals
 │       └── utils/              # cHighlight (line-preserving C tokenizer), sourceLinks (Elixir/GitHub)
@@ -69,14 +76,14 @@ Clang AST Indexer (indexer.py) ──→ SQLite DB (schema.sql / db.py) ←─�
 - **Syscalls (`syscalls.py`)**: Extracts `SYSCALL_DEFINE0..6` implementations across core kernel subsystems (`mm`, `fs`, `kernel`, `ipc`, `net`, `security`, `block`, `io_uring`), signatures, comments, and direct/call-graph/overlay links to structs.
 - **Database Repository (`db.py`)**: Canonical SQLite access layer. Owns connections, schema init, bulk writes, FTS5 search, bounded multi-seed BFS traversal (`hide_plumbing`, boundary stop-lists), and YAML overlay persistence/application.
 - **Verifier (`verifier.py`)**: Independently validates DB facts against compiled DWARF `.o` files (`DW_TAG_structure_type`, `DW_TAG_union_type`, and `DW_TAG_typedef` via `pyelftools`), optional BTF (`bpftool`), and on-disk source slices; records `verification_results` and upgrades confidence to `verified`.
-- **API (`api.py`)**: Thin HTTP transport under `/api/v1`. Validates input with Pydantic, delegates queries/mutations to `db.py`, and serves `frontend/dist` when built.
-- **Frontend (`frontend/`)**: Neutral obsidian SQL-table ERD (`@xyflow/react` + `elkjs`), 12 OS Control Block top-bar presets (PCB, Thread, Namespaces, Memory, VFS, Network + More dropdown for FD Table, Block I/O, Cgroups, Slab & Zones, Signals, Security), edge-click link navigator & focus mode, line-numbered `<CodeBlock />` with C syntax highlighting & copy/expand controls, clickable Bootlin Elixir / exact-commit GitHub source links, syscall hover previews, and a drag-resizable tabbed inspector (`Functions | Docs & Source | Fields | Overlays`). Zero business/DB logic in UI components.
+- **API (`api.py`)**: Thin HTTP transport under `/api/v1`. Validates input with Pydantic, delegates queries/mutations to `db.py`, enforces `--read-only` when serving publicly, and serves `frontend/dist` (including root `favicon.png`/`logo.png`) when built.
+- **Frontend (`frontend/`)**: Neutral obsidian SQL-table ERD (`@xyflow/react` + `elkjs`), `kernelMap` mascot branding + shareable URL query state (`?preset=...&struct=...`), 12 OS Control Block top-bar presets (PCB, Thread, Namespaces, Memory, VFS, Network + More dropdown for FD Table, Block I/O, Cgroups, Slab & Zones, Signals, Security), edge-click link navigator & focus mode, line-numbered `<CodeBlock />` with C syntax highlighting & copy/expand controls, clickable Bootlin Elixir / exact-commit GitHub source links, syscall hover previews, and a drag-resizable tabbed inspector (`Functions | Docs & Source | Fields | Overlays`, hiding `Overlays` in read-only mode). Zero business/DB logic in UI components.
 
 ## API Conventions
 
 All REST endpoints live under `/api/v1`:
 
-- `GET /api/v1/meta`: Snapshot metadata, counts, function visibility counts, and verification coverage summary.
+- `GET /api/v1/meta`: Snapshot metadata, `read_only` flag, counts, function visibility counts, and verification coverage summary.
 - `GET /api/v1/search?q=...&limit=30`: FTS5 search across structs, functions, and syscalls.
 - `GET /api/v1/graph?seed=...&depth=1&direction=outgoing&boundary=...&max_nodes=45&hide_plumbing=true`: Bounded multi-seed BFS subgraph.
 - `GET /api/v1/structs/{struct_id}`: Struct layout, source, comment, verification checks, linked syscalls, and functions grouped by role (sorted by core-header affinity & visibility).

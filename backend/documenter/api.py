@@ -29,8 +29,9 @@ def create_app(
     db_path: str | Path,
     overlay_path: str | Path | None = None,
     frontend_dist: str | Path | None = None,
+    read_only: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="C/Linux Struct Documenter API", version="0.1.0")
+    app = FastAPI(title="kernelMap API", version="0.1.0")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -49,7 +50,7 @@ def create_app(
 
     @app.get("/api/v1/meta")
     def get_meta() -> dict[str, Any]:
-        return db.get_meta()
+        return {**db.get_meta(), "read_only": read_only}
 
     @app.get("/api/v1/search")
     def search(
@@ -115,6 +116,11 @@ def create_app(
 
     @app.post("/api/v1/overlays")
     def upsert_overlay(payload: OverlayCreateRequest) -> dict[str, Any]:
+        if read_only:
+            raise HTTPException(
+                status_code=403,
+                detail="Server is running in read-only mode.",
+            )
         if not (payload.from_struct and payload.to_struct) and not (
             payload.struct_name and payload.note is not None
         ):
@@ -132,7 +138,7 @@ def create_app(
         return {"status": "ok", "overlay_file": str(default_overlay), **res}
 
     if frontend_dist:
-        dist_dir = Path(frontend_dist)
+        dist_dir = Path(frontend_dist).resolve()
         if dist_dir.is_dir():
             assets_dir = dist_dir / "assets"
             if assets_dir.is_dir():
@@ -145,5 +151,19 @@ def create_app(
             @app.get("/")
             def serve_index() -> FileResponse:
                 return FileResponse(dist_dir / "index.html")
+
+            @app.get("/{asset_name}")
+            def serve_root_asset(asset_name: str) -> FileResponse:
+                if (
+                    not asset_name
+                    or asset_name in {"api", "docs", "redoc", "openapi.json"}
+                    or "/" in asset_name
+                    or "\\" in asset_name
+                ):
+                    raise HTTPException(status_code=404, detail="Not found")
+                candidate = (dist_dir / asset_name).resolve()
+                if candidate.parent != dist_dir or not candidate.is_file():
+                    raise HTTPException(status_code=404, detail="Not found")
+                return FileResponse(candidate)
 
     return app

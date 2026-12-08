@@ -269,6 +269,42 @@ def test_fastapi_endpoints_and_live_overlay(indexed_workspace):
     assert all(n["is_seed"] for n in multi_graph["nodes"])
 
 
+def test_read_only_mode_and_static_root_assets(indexed_workspace, tmp_path: Path):
+    dist_dir = tmp_path / "dist"
+    (dist_dir / "assets").mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html>kernelMap</html>", encoding="utf-8")
+    (dist_dir / "favicon.png").write_bytes(b"PNGFAV")
+    (dist_dir / "logo.png").write_bytes(b"PNGLOGO")
+
+    ro_app = create_app(
+        db_path=indexed_workspace["db_path"],
+        overlay_path=indexed_workspace["overlay_path"],
+        frontend_dist=dist_dir,
+        read_only=True,
+    )
+    client = TestClient(ro_app)
+
+    meta = client.get("/api/v1/meta").json()
+    assert meta["read_only"] is True
+
+    post_res = client.post(
+        "/api/v1/overlays",
+        json={"struct_name": "file", "note": "should fail in read-only"},
+    )
+    assert post_res.status_code == 403
+
+    assert client.get("/").status_code == 200
+    fav_res = client.get("/favicon.png")
+    assert fav_res.status_code == 200
+    assert fav_res.content == b"PNGFAV"
+
+    logo_res = client.get("/logo.png")
+    assert logo_res.status_code == 200
+    assert logo_res.content == b"PNGLOGO"
+
+    assert client.get("/does-not-exist.png").status_code == 404
+
+
 def test_cli_end_to_end(indexed_workspace, tmp_path: Path):
     import sys
 

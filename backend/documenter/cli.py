@@ -1,18 +1,19 @@
-"""Unified CLI for C/Linux Struct Documenter."""
+"""Unified CLI for kernelMap C/Linux Struct Documenter."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import uvicorn
 
 from .api import create_app
 from .db import Database
-from .indexer import DEFAULT_EXCLUDES, index_compile_commands
-from .syscalls import extract_syscalls_into_db
-from .verifier import verify_snapshot
+
+# Duplicated locally so `serve` does not import clang-dependent indexer modules.
+DEFAULT_EXCLUDES = ("drivers/", "sound/", "samples/", "tools/", "Documentation/")
 
 
 def _split_csv(val: str | None) -> tuple[str, ...]:
@@ -21,10 +22,14 @@ def _split_csv(val: str | None) -> tuple[str, ...]:
     return tuple(x.strip() for x in val.split(",") if x.strip())
 
 
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="documenter",
-        description="C & Linux kernel struct documenter, verifier, and explorer.",
+        description="kernelMap: C & Linux kernel struct documenter, verifier, and explorer.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -68,6 +73,12 @@ def main() -> None:
     p_srv.add_argument("--frontend-dist", default="frontend/dist")
     p_srv.add_argument("--host", default="127.0.0.1")
     p_srv.add_argument("--port", type=int, default=8000)
+    p_srv.add_argument(
+        "--read-only",
+        action=argparse.BooleanOptionalAction,
+        default=_env_flag("KERNELMAP_READ_ONLY"),
+        help="Disable POST /api/v1/overlays mutations (or set KERNELMAP_READ_ONLY=1)",
+    )
 
     # stats
     p_st = sub.add_parser("stats", help="Print snapshot statistics")
@@ -85,6 +96,8 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "index":
+        from .indexer import index_compile_commands
+
         res = index_compile_commands(
             compile_commands_path=args.compile_commands,
             repo_root=args.repo_root,
@@ -100,6 +113,8 @@ def main() -> None:
         )
         print(json.dumps(res, indent=2))
     elif args.command == "verify":
+        from .verifier import verify_snapshot
+
         res = verify_snapshot(
             db_path=args.db,
             repo_root=args.repo_root,
@@ -114,12 +129,15 @@ def main() -> None:
             db_path=args.db,
             overlay_path=args.overlay,
             frontend_dist=dist if dist and dist.is_dir() else None,
+            read_only=bool(args.read_only),
         )
         uvicorn.run(app, host=args.host, port=args.port)
     elif args.command == "stats":
         with Database(args.db) as db:
             print(json.dumps(db.get_stats(), indent=2))
     elif args.command == "enrich-syscalls":
+        from .syscalls import extract_syscalls_into_db
+
         with Database(args.db) as db:
             db.init_schema()
             ov_res = (

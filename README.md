@@ -1,8 +1,12 @@
-# StructDoc — C & Linux Kernel Struct Explorer & Verifier
+<div align="center">
+  <img src="docs/logo.png" width="96" alt="kernelMap logo" />
+  <h1>kernelMap</h1>
+  <p><strong>C &amp; Linux Kernel Struct Explorer, Knowledge Base, and DWARF/BTF Verifier</strong></p>
+</div>
 
-A struct-centric C codebase explorer, SQLite knowledge base, and DWARF/BTF verifier with an interactive SQL-style entity-relationship UI. Built generically for any C repository with `compile_commands.json`, paired with first-class Linux kernel adapters (`SYSCALL_DEFINE*` mapping, OS Control Block views, and Bootlin Elixir / GitHub source links).
+A struct-centric C codebase explorer, SQLite knowledge base, and DWARF/BTF verifier with an interactive SQL-style entity-relationship UI. Built generically for any C repository with `compile_commands.json`, paired with first-class Linux kernel adapters (`SYSCALL_DEFINE*` mapping, OS Control Block views, shareable deep links, and Bootlin Elixir / GitHub source links).
 
-![StructDoc UI showing the Network Control Block graph, resizable inspector, line-numbered code viewer, and clickable Bootlin Elixir paths](docs/screenshot.png)
+![kernelMap UI showing the Network Control Block graph, resizable inspector, line-numbered code viewer, and clickable Bootlin Elixir paths](docs/screenshot.png)
 
 ---
 
@@ -16,8 +20,8 @@ A struct-centric C codebase explorer, SQLite knowledge base, and DWARF/BTF verif
 - **Pass 2 `.c` Body & Comment Resolver**: Automatically scans uncompiled `.c` subsystem sources (`source_resolver.py`) to attach full C definitions and kernel-doc comments to header-declared APIs.
 - **Linux `SYSCALL_DEFINE*` Extraction (`syscalls.py`)**: Extracts syscall signatures, bodies, and comments across `mm/`, `fs/`, `kernel/`, `ipc/`, `net/`, `security/`, `block/`, and `io_uring/`, links them to kernel structs via direct body references, 1-hop call graphs, and YAML overlays, and shows hover previews + full source modals in the UI.
 - **Independent Verification (`verifier.py`)**: Cross-checks indexed structs, unions, and `typedef` records against compiled ELF DWARF debug info (`pyelftools`), optional kernel BTF (`bpftool`), and on-disk header/source slices.
-- **Ergonomic Source Reading**: Drag-resizable right inspector with a Widen/Restore toggle, line-numbered syntax-highlighted code blocks with Copy & Expand (`CodeBlock.tsx`), and clickable **Bootlin Elixir** (default) or exact-commit **GitHub** links across every struct, function, syscall, and code line.
-- **Persistent YAML Semantic Overlays (`overlays/*.yaml`)**: Keyed by stable struct/field names (never database integer IDs) so manual `list_head` / `container_of` edges, struct notes, and syscall annotations survive re-indexing.
+- **Ergonomic Source Reading**: Drag-resizable right inspector with a Widen/Restore toggle, line-numbered syntax-highlighted code blocks with Copy & Expand (`CodeBlock.tsx`), shareable URL query state (`?preset=network&struct=socket` or `?seed=...&depth=1`), and clickable **Bootlin Elixir** (default) or exact-commit **GitHub** links across every struct, function, syscall, and code line.
+- **Persistent YAML Semantic Overlays (`overlays/*.yaml`)**: Keyed by stable struct/field names (never database integer IDs) so manual `list_head` / `container_of` edges, struct notes, and syscall annotations survive re-indexing. Supports `--read-only` mode for public web deployments.
 
 ---
 
@@ -61,9 +65,12 @@ Scoped build covering `mm/` and core VFS `fs/*.o` (`89` indexed translation unit
 - **System `libclang`** (tested with `libclang-21`)
 - *(Optional, for Linux kernel indexing)* `clang`, `flex`, `bison`, `bc`, `perl`, `libelf-dev`, and optionally `bpftool`
 
-### 1. Install Backend & Build Frontend
+### 1. Clone, Install Backend & Build Frontend
 
 ```bash
+git clone git@github.com:mouad-suuu/kernelMap.git
+cd kernelMap
+
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
 .venv/bin/pip install -e backend
@@ -147,19 +154,35 @@ cd ..
 - `documenter verify`: Verify struct/union/typedef layouts against compiled DWARF `.o` files (`--obj-dir`, repeatable), optional BTF (`--btf`), and source slices (`--roundtrip-limit`).
 - `documenter enrich-syscalls`: Re-apply YAML overlays and re-extract `SYSCALL_DEFINE*` mappings on an existing SQLite DB without re-running Clang.
 - `documenter stats`: Print snapshot counts, visibility breakdown, verification coverage, and top connected structs.
-- `documenter serve`: Launch the FastAPI server (`--host`, `--port`, `--overlay`, `--frontend-dist`).
+- `documenter serve`: Launch the FastAPI server (`--host`, `--port`, `--overlay`, `--frontend-dist`, `--read-only` / `KERNELMAP_READ_ONLY=1`).
+
+## Deploying as a Website (Docker)
+
+Serving a built snapshot requires only `fastapi`, `uvicorn`, and `pyyaml` (`backend/requirements-web.txt` — no `libclang` or kernel headers at runtime) and defaults to `--read-only` mode so public visitors cannot mutate overlays:
+
+```bash
+# Build the slim multi-stage web image (Node build + Python 3.12-slim runtime)
+docker build -t kernelmap .
+
+# Serve an indexed SQLite snapshot read-only on port 8000
+docker run --rm -p 8000:8000 \
+  -v "$(pwd)/data:/app/data:ro" \
+  kernelmap
+```
+
+Shareable URLs are supported directly via query parameters such as `?preset=network&struct=socket` or `?seed=task_struct&depth=1`.
 
 ## REST API (`/api/v1`)
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/v1/meta` | Snapshot metadata, counts, visibility stats, verification percentages, default boundary/plumbing lists |
+| `GET /api/v1/meta` | Snapshot metadata, `read_only` flag, counts, visibility stats, verification percentages, default boundary/plumbing lists |
 | `GET /api/v1/search?q=...&limit=30` | FTS5 search across structs, functions, and syscalls |
 | `GET /api/v1/graph?seed=...&depth=1&direction=outgoing&hide_plumbing=true` | Bounded multi-seed subgraph with boundary stop-lists and manual overlays |
 | `GET /api/v1/structs/{struct_id}` | Struct layout, C source slice, kernel-doc comment, verification logs, syscalls, and functions grouped by role |
 | `GET /api/v1/functions/{function_id}` | Function header decl, `.c` definition location/source, comments, and linked structs |
 | `GET /api/v1/syscalls/{syscall_id}` | `SYSCALL_DEFINE*` source, signature, summary, and linked structs |
-| `POST /api/v1/overlays` | Persist a manual edge (`list_head`, `rb_node`, `manual`) or struct note to YAML and update SQLite live |
+| `POST /api/v1/overlays` | Persist a manual edge (`list_head`, `rb_node`, `manual`) or struct note to YAML and update SQLite live (returns `403` in `--read-only` mode) |
 
 ---
 

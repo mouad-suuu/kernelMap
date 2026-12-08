@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Cpu,
-  Database,
   ExternalLink,
   Eye,
   EyeOff,
@@ -290,10 +289,15 @@ export function TopBar({
 
   return (
     <header className="topbar">
-      <div className="brand">
-        <Database size={15} color="#a1a1aa" />
-        <span>StructDoc</span>
-      </div>
+      <button
+        type="button"
+        className="brand brand-btn"
+        onClick={() => onSelectPreset(CONTROL_BLOCK_PRESETS.find((p) => p.id === "memory")!)}
+        title="kernelMap — Reset to Memory Control Block view"
+      >
+        <img src="/logo.png" alt="kernelMap logo" className="brand-logo" />
+        <span className="brand-name">kernelMap</span>
+      </button>
 
       <div className="search-box" ref={boxRef}>
         <div className="search-input-wrap">
