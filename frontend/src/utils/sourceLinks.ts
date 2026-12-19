@@ -5,6 +5,7 @@ export interface SourceRepoMeta {
   repoCommit?: string | null;
 }
 
+export const KERNELMAP_REPO_URL = "https://github.com/mouad-suuu/kernelMap";
 export const DEFAULT_SOURCE_PROVIDER: SourceLinkProvider = "elixir";
 const STORAGE_KEY = "documenter:sourceProvider";
 

@@ -23,6 +23,7 @@ import {
   fetchStructDetail,
   fetchSyscallDetail,
 } from "./api/client";
+import { AboutModal } from "./components/AboutModal";
 import { EdgeNavigatorBar } from "./components/EdgeNavigatorBar";
 import { FunctionModal } from "./components/FunctionModal";
 import { InspectorDrawer } from "./components/InspectorDrawer";
@@ -388,6 +389,7 @@ function ExplorerApp() {
   const [syscallDetail, setSyscallDetail] =
     useState<SyscallDetailResponse | null>(null);
   const [loadingSyscall, setLoadingSyscall] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const { fitView } = useReactFlow();
 
@@ -824,6 +826,7 @@ function ExplorerApp() {
         onTogglePlumbing={() => setHidePlumbing((v) => !v)}
         onToggleLabels={() => setShowAllLabels((v) => !v)}
         onToggleSourceProvider={handleToggleSourceProvider}
+        onOpenAbout={() => setAboutOpen(true)}
       />
 
       <div className="workspace">
@@ -985,6 +988,12 @@ function ExplorerApp() {
         repoMeta={repoMeta}
         onClose={() => setSelectedSyscallId(null)}
         onSelectStruct={(sid) => handleJumpToNode(sid)}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        meta={meta}
+        onClose={() => setAboutOpen(false)}
       />
     </div>
   );

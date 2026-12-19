@@ -21,6 +21,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  Sparkles,
   Star,
   Tag,
   Terminal,
@@ -28,6 +29,7 @@ import {
 import { searchSymbols } from "../api/client";
 import type { MetaResponse, SearchResponse } from "../types/graph";
 import {
+  KERNELMAP_REPO_URL,
   getProviderLabel,
   type SourceLinkProvider,
 } from "../utils/sourceLinks";
@@ -55,8 +57,6 @@ export interface ControlBlockPreset {
   icon: ControlBlockIcon;
   primary?: boolean;
 }
-
-const REPO_URL = "https://github.com/mouad-suuu/kernelMap";
 
 export const CONTROL_BLOCK_PRESETS: ControlBlockPreset[] = [
   {
@@ -209,6 +209,7 @@ interface TopBarProps {
   onTogglePlumbing: () => void;
   onToggleLabels: () => void;
   onToggleSourceProvider: () => void;
+  onOpenAbout: () => void;
 }
 
 export function TopBar({
@@ -228,6 +229,7 @@ export function TopBar({
   onTogglePlumbing,
   onToggleLabels,
   onToggleSourceProvider,
+  onOpenAbout,
 }: TopBarProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResponse | null>(null);
@@ -559,9 +561,19 @@ export function TopBar({
             {verifiedCount.toLocaleString()} verified
           </span>
         )}
+        <button
+          type="button"
+          className="about-glow-btn"
+          onClick={onOpenAbout}
+          title="Learn what kernelMap is and how it is built from the Linux kernel source"
+          aria-label="How kernelMap works"
+        >
+          <Sparkles size={12} className="about-glow-icon" />
+          <span>How it works</span>
+        </button>
         <a
           className="repo-star-btn"
-          href={REPO_URL}
+          href={KERNELMAP_REPO_URL}
           target="_blank"
           rel="noopener noreferrer"
           title="View kernelMap on GitHub and give it a star"
