@@ -1568,20 +1568,54 @@ body,
   color: var(--text-secondary);
 }
 
-.about-snapshot-line {
+.about-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.about-spec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.about-spec-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.about-spec-value {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  align-items: center;
+  gap: 5px 6px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.about-spec-muted {
   color: var(--text-secondary);
 }
 
-.about-snapshot-line strong {
-  color: var(--text-primary);
+.about-spec-mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .about-pipeline {
@@ -1691,6 +1725,9 @@ body,
 @media (max-width: 640px) {
   .about-metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .about-snapshot-grid {
+    grid-template-columns: 1fr;
   }
   .about-tips-grid {
     grid-template-columns: 1fr;

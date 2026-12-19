@@ -59,6 +59,15 @@ export function buildSourceUrl(
   return `https://elixir.bootlin.com/linux/latest/source/${cleanPath}${lineSuffix}`;
 }
 
+export function buildRepoTreeUrl(repoMeta?: SourceRepoMeta): string | null {
+  if (repoMeta?.repoName && repoMeta.repoName !== "linux") {
+    return null;
+  }
+  const ref = repoMeta?.repoCommit?.trim();
+  if (!ref) return null;
+  return `https://github.com/torvalds/linux/tree/${encodeURIComponent(ref)}`;
+}
+
 export function getProviderLabel(
   provider: SourceLinkProvider,
   repoCommit?: string | null

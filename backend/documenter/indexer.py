@@ -165,6 +165,30 @@ def get_config_hash(repo_root: Path) -> str:
     return ""
 
 
+def get_kernel_version(repo_root: Path) -> str:
+    makefile = repo_root / "Makefile"
+    if not makefile.is_file():
+        return ""
+    fields: dict[str, str] = {}
+    try:
+        with makefile.open("r", encoding="utf-8", errors="ignore") as f:
+            for idx, line in enumerate(f):
+                if idx >= 30:
+                    break
+                m = re.match(r"^(VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION)\s*=\s*(.*)$", line)
+                if m:
+                    fields[m.group(1)] = m.group(2).strip()
+    except OSError:
+        return ""
+    version = fields.get("VERSION", "")
+    patchlevel = fields.get("PATCHLEVEL", "")
+    if not (version.isdigit() and patchlevel.isdigit()):
+        return ""
+    sublevel = fields.get("SUBLEVEL", "") or "0"
+    extraversion = fields.get("EXTRAVERSION", "")
+    return f"{version}.{patchlevel}.{sublevel}{extraversion}"
+
+
 def _rel_path(path_str: str, repo_root: Path) -> str:
     if not path_str:
         return ""
@@ -1032,20 +1056,24 @@ def index_compile_commands(
     try:
         db.init_schema()
         db.clear_all()
+        scope_info: dict[str, Any] = {
+            "include": list(include_prefixes),
+            "exclude": list(exclude_prefixes),
+            "tus_total": len(entries),
+            "tus_indexed": len(filtered),
+            "header_structs_only": header_structs_only,
+            "source_resolver": resolver_stats,
+        }
+        if kv := get_kernel_version(root):
+            scope_info["kernel_version"] = kv
+
         snapshot_id = db.create_snapshot(
             repo_name=repo_name or root.name,
             repo_commit=get_git_commit(root),
             config_hash=get_config_hash(root),
             arch=os.uname().machine,
             compiler_version=get_compiler_version(),
-            scope={
-                "include": list(include_prefixes),
-                "exclude": list(exclude_prefixes),
-                "tus_total": len(entries),
-                "tus_indexed": len(filtered),
-                "header_structs_only": header_structs_only,
-                "source_resolver": resolver_stats,
-            },
+            scope=scope_info,
         )
 
         usr_to_struct_id: dict[str, int] = {}

@@ -16,12 +16,40 @@ import {
   X,
 } from "lucide-react";
 import type { MetaResponse } from "../types/graph";
-import { KERNELMAP_REPO_URL } from "../utils/sourceLinks";
+import { KERNELMAP_REPO_URL, buildRepoTreeUrl } from "../utils/sourceLinks";
 
 interface AboutModalProps {
   open: boolean;
   meta: MetaResponse | null;
   onClose: () => void;
+}
+
+interface SnapshotScope {
+  kernel_version?: string;
+  include?: string[];
+  exclude?: string[];
+  tus_total?: number;
+  tus_indexed?: number;
+  header_structs_only?: boolean;
+  source_resolver?: {
+    candidates?: number;
+    resolved?: number;
+    files_scanned?: number;
+  };
+}
+
+const KNOWN_LINUX_COMMIT_VERSIONS: Record<string, string> = {
+  "36727e33d": "7.4.0-rc6",
+};
+
+function parseSnapshotScope(raw: string | undefined): SnapshotScope | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as SnapshotScope) : null;
+  } catch {
+    return null;
+  }
 }
 
 const PIPELINE_STEPS = [
@@ -110,7 +138,31 @@ export function AboutModal({ open, meta, onClose }: AboutModalProps) {
   const syscallsCount = meta?.counts?.syscalls ?? 0;
   const verifiedCount = meta?.verification?.structs?.verified ?? 0;
   const mismatchCount = meta?.verification?.structs?.mismatch ?? 0;
+  const checkedStructs = meta?.verification?.checked_structs ?? verifiedCount;
+  const checkedPassPct =
+    meta?.verification?.checked_pass_pct ??
+    (mismatchCount === 0 && verifiedCount > 0 ? 100 : 0);
+
   const snapshot = meta?.snapshot ?? null;
+  const scope = parseSnapshotScope(snapshot?.scope_json);
+  const commit = snapshot?.repo_commit?.trim() || "";
+  const isLinux = snapshot?.repo_name === "linux";
+  const kernelVersion =
+    scope?.kernel_version?.trim() ||
+    (isLinux && commit ? KNOWN_LINUX_COMMIT_VERSIONS[commit] || "" : "");
+  const repoTreeUrl = snapshot
+    ? buildRepoTreeUrl({
+        repoName: snapshot.repo_name,
+        repoCommit: snapshot.repo_commit,
+      })
+    : null;
+  const headerBadgeText = kernelVersion
+    ? `Linux ${kernelVersion}${snapshot?.arch ? ` · ${snapshot.arch}` : ""}`
+    : "Linux Source-Backed ERD";
+  const resolver = scope?.source_resolver;
+  const indexedDate = snapshot?.created_at
+    ? `${snapshot.created_at.slice(0, 10)} UTC`
+    : "";
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -129,7 +181,7 @@ export function AboutModal({ open, meta, onClose }: AboutModalProps) {
                 <h3 className="inspector-title">kernelMap</h3>
                 <span className="badge-verified">
                   <Sparkles size={11} />
-                  Linux Source-Backed ERD
+                  {headerBadgeText}
                 </span>
               </div>
               <div className="inspector-subtitle">
@@ -195,18 +247,116 @@ export function AboutModal({ open, meta, onClose }: AboutModalProps) {
                 </span>
               </div>
             </div>
-
-            {snapshot && (
-              <div className="about-snapshot-line">
-                <span>
-                  Snapshot: <strong>{snapshot.repo_name}</strong>
-                  {snapshot.repo_commit ? ` @ ${snapshot.repo_commit}` : ""}
-                </span>
-                {snapshot.arch && <span>Arch: {snapshot.arch}</span>}
-                {snapshot.compiler_version && <span>Compiler: {snapshot.compiler_version}</span>}
-              </div>
-            )}
           </div>
+
+          {snapshot && (
+            <div className="section-card">
+              <div className="section-heading">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <GitBranch size={13} />
+                  Indexed Linux Snapshot
+                </span>
+                {commit &&
+                  (repoTreeUrl ? (
+                    <a
+                      className="source-link"
+                      href={repoTreeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Open Linux tree @ ${commit} on GitHub`}
+                    >
+                      <span>@ {commit}</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  ) : (
+                    <span className="about-spec-mono">@ {commit}</span>
+                  ))}
+              </div>
+
+              <div className="about-snapshot-grid">
+                <div className="about-spec-item">
+                  <span className="about-spec-label">Kernel / Repo</span>
+                  <div className="about-spec-value">
+                    <span>{kernelVersion ? `Linux ${kernelVersion}` : snapshot.repo_name}</span>
+                    {commit &&
+                      (repoTreeUrl ? (
+                        <a
+                          className="source-link"
+                          href={repoTreeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Browse commit ${commit} on GitHub`}
+                        >
+                          <span>({commit})</span>
+                          <ExternalLink size={11} />
+                        </a>
+                      ) : (
+                        <span className="about-spec-muted">({commit})</span>
+                      ))}
+                  </div>
+                </div>
+
+                <div className="about-spec-item">
+                  <span className="about-spec-label">Architecture &amp; Config</span>
+                  <div className="about-spec-value">
+                    <span>{snapshot.arch || "—"}</span>
+                    {snapshot.config_hash && (
+                      <span className="const-chip">config {snapshot.config_hash}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="about-spec-item">
+                  <span className="about-spec-label">Compiler</span>
+                  <div className="about-spec-value">
+                    {snapshot.compiler_version || "Clang / libclang"}
+                  </div>
+                </div>
+
+                {scope?.include && scope.include.length > 0 && (
+                  <div className="about-spec-item">
+                    <span className="about-spec-label">Indexed Build Scope</span>
+                    <div className="about-spec-value">
+                      <span>{scope.include.join(", ")}</span>
+                      <span className="about-spec-muted">
+                        ({scope.tus_indexed ?? "?"} / {scope.tus_total ?? "?"} TUs)
+                      </span>
+                      {scope.exclude && scope.exclude.length > 0 && (
+                        <span className="about-spec-muted">
+                          excluding {scope.exclude.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {resolver && (
+                  <div className="about-spec-item">
+                    <span className="about-spec-label">Pass 2 .c Body Scan</span>
+                    <div className="about-spec-value">
+                      {(resolver.resolved ?? 0).toLocaleString()} bodies resolved across{" "}
+                      {(resolver.files_scanned ?? 0).toLocaleString()} .c files
+                    </div>
+                  </div>
+                )}
+
+                <div className="about-spec-item">
+                  <span className="about-spec-label">DWARF Verification</span>
+                  <div className="about-spec-value">
+                    {verifiedCount.toLocaleString()} / {checkedStructs.toLocaleString()} checked
+                    structs ({checkedPassPct}% pass, {mismatchCount} mismatches)
+                  </div>
+                </div>
+
+                {indexedDate && (
+                  <div className="about-spec-item">
+                    <span className="about-spec-label">Snapshot Indexed</span>
+                    <div className="about-spec-value">{indexedDate}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="section-card">
             <div className="section-heading">
