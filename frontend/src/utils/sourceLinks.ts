@@ -5,6 +5,7 @@ export interface SourceRepoMeta {
   repoCommit?: string | null;
 }
 
+export const KERNELMAP_REPO_URL = "https://github.com/mouad-suuu/kernelMap";
 export const DEFAULT_SOURCE_PROVIDER: SourceLinkProvider = "elixir";
 const STORAGE_KEY = "documenter:sourceProvider";
 
@@ -56,6 +57,15 @@ export function buildSourceUrl(
   }
 
   return `https://elixir.bootlin.com/linux/latest/source/${cleanPath}${lineSuffix}`;
+}
+
+export function buildRepoTreeUrl(repoMeta?: SourceRepoMeta): string | null {
+  if (repoMeta?.repoName && repoMeta.repoName !== "linux") {
+    return null;
+  }
+  const ref = repoMeta?.repoCommit?.trim();
+  if (!ref) return null;
+  return `https://github.com/torvalds/linux/tree/${encodeURIComponent(ref)}`;
 }
 
 export function getProviderLabel(
