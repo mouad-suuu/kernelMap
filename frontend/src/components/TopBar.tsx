@@ -11,6 +11,7 @@ import {
   FileCode2,
   FolderTree,
   GitFork,
+  Github,
   Grid2x2,
   HardDrive,
   Layers,
@@ -20,6 +21,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  Star,
   Tag,
   Terminal,
 } from "lucide-react";
@@ -53,6 +55,8 @@ export interface ControlBlockPreset {
   icon: ControlBlockIcon;
   primary?: boolean;
 }
+
+const REPO_URL = "https://github.com/mouad-suuu/kernelMap";
 
 export const CONTROL_BLOCK_PRESETS: ControlBlockPreset[] = [
   {
@@ -555,6 +559,18 @@ export function TopBar({
             {verifiedCount.toLocaleString()} verified
           </span>
         )}
+        <a
+          className="repo-star-btn"
+          href={REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="View kernelMap on GitHub and give it a star"
+          aria-label="Star kernelMap on GitHub"
+        >
+          <Github size={12} />
+          <span>Star</span>
+          <Star size={11} className="repo-star-icon" />
+        </a>
       </div>
     </header>
   );
